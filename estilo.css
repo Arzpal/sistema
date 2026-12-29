@@ -93,3 +93,4 @@ button:not(.pla):not(.pri):not(.grupo):not(.cofre):not(.stat):not(.item):not(nav
 /* Botones a todo lo ancho: en bloque, para que en PC se centren con lo demás */
 .ancho:not(.fila){display:block}
 .pan .barra,.stat .barra,.pan>.barra{border:2px solid var(--tinta);background:#fff;height:15px;border-radius:8px}.pan .barra i,.stat .barra i{border-radius:0}
+.pausa,div.pan.pausa{display:flex;align-items:center;gap:12px;border-style:dashed!important}.area>.pausa{margin-top:0;padding:14px 16px}.area>.mis+.pausa,.area>div+.pausa{margin-top:12px}

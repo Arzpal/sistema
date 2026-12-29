@@ -14,7 +14,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const porId = l => Object.fromEntries(l.map(x => [x.id, x]));
 const copia = o => JSON.parse(JSON.stringify(o));
 
-const nuevo = () => ({ v: 2, inicio: hoy(), dias: {}, peso: {}, pruebas: {}, propias: {}, semanas: {}, habitos: porId(copia(HABITOS).map((h, i) => ({ ...h, o: i }))), cofres: {}, compras: {}, premios: porId(copia(PREMIOS)), fondo: '', ambiente: '', visto: 1, marcas: porId(copia(MARCAS).map((m, i) => ({ ...m, o: i }))), med: {}, frases: '' });
+const nuevo = () => ({ v: 2, inicio: hoy(), dias: {}, peso: {}, pruebas: {}, propias: {}, semanas: {}, habitos: porId(copia(HABITOS).map((h, i) => ({ ...h, o: i }))), cofres: {}, compras: {}, premios: porId(copia(PREMIOS)), fondo: '', ambiente: '', visto: 1, marcas: porId(copia(MARCAS).map((m, i) => ({ ...m, o: i }))), med: {}, frases: '', pausas: {} });
 // Lo registrado con versiones anteriores se conserva; solo cambian las misiones del perro
 function migrar(S) { for (const h of HABITOS) if (h.a === 'shiro' && !S.habitos[h.id]) S.habitos[h.id] = { ...copia(h), o: HABITOS.indexOf(h) }; for (const id of ['perrom', 'perrop']) { const h = S.habitos[id]; if (h) { h.a = 'shiro'; if (!h.fin) h.fin = hoy(); } }
   // v4: hobbies concretos, premios suyos y cosméticos por racha (lo gastado en fondos vuelve como hojas)
@@ -26,6 +26,15 @@ function migrar(S) { for (const h of HABITOS) if (h.a === 'shiro' && !S.habitos[
   for (const id in S.compras) if (S.compras[id] && S.compras[id].o) S.compras[id] = null;
   for (const [i, m] of MARCAS.entries()) if (!S.marcas[m.id]) S.marcas[m.id] = { ...copia(m), o: i };
   return S; }
+// Pausas por área: { id: { r: área, a: primer día, b: día en que vuelve ('' = sigue en pausa) } }. Los días pasados en pausa no cuentan como faltas
+const pausaDe = (S, r, k) => Object.values(S.pausas || {}).find(p => p && p.r === r && p.a <= k && (!p.b || k < p.b));
+const enPausa = (S, r, k) => !!pausaDe(S, r, k);
+const descansa = (S, k) => Object.keys(AREAS).every(r => enPausa(S, r, k));
+function pausar(S, areas, si, k = hoy()) {
+  S.pausas = S.pausas || {};
+  for (const r of areas) if (si) { if (!enPausa(S, r, k)) S.pausas[uid()] = { r, a: k, b: '' }; }
+    else for (const [id, p] of Object.entries(S.pausas)) if (p && p.r === r && !p.b) { if (p.a >= k) S.pausas[id] = null; else p.b = k; }
+}
 const diaVacio = () => ({ hab: {}, sal: {}, ej: {}, cardio: 0, min: {}, modoMin: false, com: {}, agua: 0, sue: { a: '', b: '' }, libre: false, nota: '', ansias: 0 });
 const diaDe = (S, k) => S.dias[k] || diaVacio();
 const comidasDe = d => Object.entries(d.com).filter(([, c]) => c).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([id, c]) => ({ ...c, _id: id }));
@@ -37,7 +46,8 @@ function haciaMeta(m, l) { if (!l.length) return 0; const v = l[l.length - 1].v,
 // Qué toca medir: el peso cuando cumple su plazo y, de lo demás, una sola prueba por día (la más atrasada)
 function medirEn(S, k) {
   const L = marcasDe(S).map(m => { const l = serie(S, m.id), a = l.filter(x => x.f < k).pop(); return { m, a, ya: l.some(x => x.f === k), de: a ? entre(a.f, k) - m.cada : 999 - (m.o ?? 99) }; }), otras = L.filter(x => x.m.id !== 'peso'), h = otras.filter(x => x.ya);
-  return [...L.filter(x => x.m.id === 'peso' && (x.ya || x.de >= 0)), ...(h.length ? h : otras.filter(x => x.de >= 0).sort((x, y) => y.de - x.de).slice(0, 1))];
+  const pa = enPausa(S, 'ejercicio', k);
+  return [...L.filter(x => x.m.id === 'peso' && (x.ya || !pa && x.de >= 0)), ...(h.length || pa ? h : otras.filter(x => x.de >= 0).sort((x, y) => y.de - x.de).slice(0, 1))];
 }
 function rangoDe(S) { const m = marcas(S); let r = 0; for (let i = 1; i < RANGOS.length; i++) if (PRUEBAS.filter(p => supera(p, m[p.id], RANGOS[i])).length >= 3) r = i; return r; }
 const habitosDe = S => Object.values(S.habitos).filter(h => !h.fin).sort((a, b) => (a.o ?? 99) - (b.o ?? 99));
@@ -56,7 +66,7 @@ function avance(S, k) {
 }
 const entreno = (S, k) => { const a = avance(S, k); return a.full >= 0.5 || a.min === 1; };
 const macros = d => comidasDe(d).reduce((a, c) => ({ k: a.k + c.k, p: a.p + c.p, c: a.c + c.c, g: a.g + c.g }), { k: 0, p: 0, c: 0, g: 0 });
-const regreso = (S, k) => { const a = mover(k, -1); return a >= S.inicio && tipoDe(a) !== 'descanso' && !entreno(S, a); };
+const regreso = (S, k) => { const a = mover(k, -1); return a >= S.inicio && !enPausa(S, 'ejercicio', a) && tipoDe(a) !== 'descanso' && !entreno(S, a); };
 function horasSueno(d) { if (!d.sue.a || !d.sue.b) return 0; const m = t => { const [h, x] = t.split(':').map(Number); return h * 60 + x; }; return ((m(d.sue.b) - m(d.sue.a) + 1440) % 1440) / 60; }
 
 // ---- Hábitos
@@ -96,7 +106,8 @@ function misiones(S, k) {
     const v = h.min || h.v || 1, q = d.hab[h.id] || 0;
     L.push({ id: h.id, h, n: h.n, a: h.a, m: h.m, v, min: h.min, q: Math.min(q, v), p: Math.min(1, q ? (v > 1 ? q / v : 1) : 0), xp: ESFUERZO[h.e], libre: h.f.t === 'semana', s: h.f.t === 'semana' ? `${h.min ? h.min + ' min, ' : ''}${hechos(S, h.id, semanaKs(k))} de ${h.f.n} esta semana` : v > 1 ? `${Math.min(q, v)} de ${v} ${h.min ? 'min' : 'hoy'}` : u ? `Hace ${entre(u, k)} ${entre(u, k) === 1 ? "día" : "días"}` : textoFrec(h.f) });
   }
-  return L;
+  // En pausa solo se ve lo que igual hizo, y suma sin exigir
+  return L.filter(x => { if (!enPausa(S, x.a, k)) return true; x.libre = true; return x.p > 0; });
 }
 const xpDe = m => m.todo && m.p < 1 ? 0 : Math.round(m.xp * m.p);
 const xpDia = (S, k) => guarda('x' + k, () => xpDiaDe(S, k));
@@ -115,22 +126,22 @@ const nivel = S => escala(xpTotal(S), 150, 25);
 const nivelArea = x => escala(x, 50, 20);
 // Amanece por completo con el 75% del día: no hace falta un día perfecto
 const luz = (S, k) => guarda('l' + k, () => luzDe(S, k));
-function luzDe(S, k) { let h = 0, t = 0; for (const m of misiones(S, k)) { h += xpDe(m); if (!m.libre) t += m.xp; } return Math.min(1, h / (t * 0.75)); }
+function luzDe(S, k) { let h = 0, t = 0; for (const m of misiones(S, k)) { h += xpDe(m); if (!m.libre) t += m.xp; } return Math.min(1, h / Math.max(20, t * 0.75)); }
 const conquistados = S => Object.keys(S.dias).filter(k => luz(S, k) >= 1).length;
 
 // ---- Pentágono, racha, hojas y cofres. Todo se deriva también
 const estad = (S, hasta) => { const x = xpAreas(S, hasta); return STATS.map(s => ({ ...s, xp: s.a.reduce((t, a) => t + x[a], 0) })).map(s => { const v = nivelArea(s.xp); return { ...s, niv: v.n, x: v.x, de: v.de }; }); };
 const DIA_RACHA = 0.4;
 // Un día cuenta con el 40%. Cada semana tiene un descanso que no la rompe, y hoy no la rompe mientras no termine
-function racha(S, k = hoy()) { let n = luz(S, k) >= DIA_RACHA ? 1 : 0; const usado = {}; for (let i = mover(k, -1); i >= S.inicio; i = mover(i, -1)) { if (luz(S, i) >= DIA_RACHA) { n++; continue; } const l = lunesDe(i); if (usado[l]) break; usado[l] = 1; } return n; }
+function racha(S, k = hoy()) { let n = luz(S, k) >= DIA_RACHA ? 1 : 0; const usado = {}; for (let i = mover(k, -1); i >= S.inicio; i = mover(i, -1)) { if (luz(S, i) >= DIA_RACHA) { n++; continue; } if (descansa(S, i)) continue; const l = lunesDe(i); if (usado[l]) break; usado[l] = 1; } return n; }
 function azar(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 // La mejor racha de siempre, con la misma regla: es la que abre las mejoras
 const mejorRacha = S => guarda('mr', () => mejorRachaDe(S));
-function mejorRachaDe(S) { let n = 0, max = racha(S); const u = {}; for (let k = S.inicio, h = hoy(); k <= h; k = mover(k, 1)) { if (luz(S, k) >= DIA_RACHA) max = Math.max(max, ++n); else if (k < h) { const l = lunesDe(k); if (u[l]) n = 0; u[l] = 1; } } return max; }
+function mejorRachaDe(S) { let n = 0, max = racha(S); const u = {}; for (let k = S.inicio, h = hoy(); k <= h; k = mover(k, 1)) { if (luz(S, k) >= DIA_RACHA) max = Math.max(max, ++n); else if (k < h && !descansa(S, k)) { const l = lunesDe(k); if (u[l]) n = 0; u[l] = 1; } } return max; }
 // Caerse y volver: ayer no salió, hoy no empieza (caido) / cuántas veces volvió después de fallar
 const activos = S => Object.keys(S.dias).filter(k => luz(S, k) >= DIA_RACHA).sort();
-const caido = S => { const h = hoy(), a = mover(h, -1); return luz(S, h) === 0 && luz(S, a) < DIA_RACHA && activos(S).some(k => k < a); };
-const levantadas = S => { const l = activos(S); return l.filter((k, i) => i && entre(l[i - 1], k) > 1).length; };
+const caido = S => { const h = hoy(), a = mover(h, -1); return luz(S, h) === 0 && luz(S, a) < DIA_RACHA && !descansa(S, a) && activos(S).some(k => k < a); };
+const levantadas = S => { const l = activos(S); return l.filter((k, i) => { if (i) for (let x = mover(l[i - 1], 1); x < k; x = mover(x, 1)) if (!descansa(S, x)) return true; return false; }).length; };
 // Lo que trae cada cofre depende solo de su fecha: es igual en la PC y en el iPhone
 function cofre(S, k) { const ab = Object.keys(S.cofres).filter(x => S.cofres[x]).sort(), i = ab.indexOf(k), r = azar('c' + k); const oro = i >= 0 && i % 4 === 3; return { h: oro ? 45 + Math.floor(r * 45) : 10 + Math.floor(r * 18), oro }; }
 const cofresListos = S => Object.keys(S.dias).filter(k => !S.cofres[k] && luz(S, k) >= 1).sort();
@@ -173,6 +184,7 @@ function informe(S, dias = 7, hasta = hoy()) {
   L.push(`Inicio ${S.inicio} | Rango ${RANGOS[rangoDe(S)].r} | Nivel ${n.n} (${n.x}/${n.de} XP) | Días conquistados ${ks.filter(k => luz(S, k) >= 1).length} de ${ks.length}`);
   L.push('Áreas: ' + Object.keys(AREAS).map(a => `${AREAS[a].n} niv ${nivelArea(xa[a]).n} (+${ks.reduce((s, k) => s + (xpDia(S, k)[a] || 0), 0)})`).join(', '));
   L.push('Pentágono: ' + estad(S).map(s => `${s.n} nivel ${s.niv}`).join(', ') + ` | Racha ${racha(S, hasta)} días, mejor ${mejorRacha(S)}, volvió ${levantadas(S)} veces después de fallar`);
+  const pz = Object.values(S.pausas || {}).filter(p => p && p.a <= hasta && (!p.b || p.b > ks[0])); if (pz.length) L.push('En pausa: ' + pz.map(p => `${AREAS[p.r].n} (desde ${p.a}${p.b ? `, volvió ${p.b}` : ''})`).join(', '));
   L.push('', 'MARCAS'); for (const m of marcasDe(S)) L.push(`- ${m.n} (${m.u}, meta ${m.meta}, cada ${m.cada} días): ${serie(S, m.id).slice(-8).map(x => `${x.f} ${x.v}`).join(', ') || 'sin medir'}`);
   L.push('', 'HÁBITOS');
   for (const h of habitosDe(S)) { const u = ultimaVez(S, h.id, mover(hasta, 1)), c = hechos(S, h.id, ks); L.push(`- ${h.n} [${AREAS[h.a].n}, ${textoFrec(h.f)}]: ${c}${h.f.t === 'dias' ? ` de ${ks.filter(k => h.f.d.includes(dow(k))).length}` : ''}, última ${u || 'nunca'}${h.min ? `, ${minutosDe(S, h.id, ks)} min` : ''}`); }

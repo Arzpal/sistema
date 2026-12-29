@@ -1,5 +1,5 @@
 // Primero la red (para recibir cambios), y la copia guardada cuando no hay internet. Los datos (api.github.com) nunca pasan por aquí.
-const C = 'sistema-6', F = ['./', 'index.html', 'estilo.css', 'datos.js', 'logica.js', 'arte.js', 'nube.js', 'app.js', 'manifest.webmanifest', 'img/normal.webp', 'img/pensativo.webp', 'img/joystick.webp', 'img/asombrado.webp', 'img/decepcion.webp', 'img/serio.webp', 'icono-180.png', 'icono-512.png'];
+const C = 'sistema-7', F = ['./', 'index.html', 'estilo.css', 'datos.js', 'logica.js', 'arte.js', 'nube.js', 'app.js', 'manifest.webmanifest', 'img/normal.webp', 'img/pensativo.webp', 'img/joystick.webp', 'img/asombrado.webp', 'img/decepcion.webp', 'img/serio.webp', 'icono-180.png', 'icono-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('sistema-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
