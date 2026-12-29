@@ -90,3 +90,6 @@ button:not(.pla):not(.pri):not(.grupo):not(.cofre):not(.stat):not(.item):not(nav
 .on,.op [aria-pressed=true]{box-shadow:inset 0 -4px 0 var(--o)!important}input,textarea{border-color:var(--tinta)}h2{font-size:22px}.grupo h2{font-size:28px}.tapa h2{font-size:32px}.cua{padding:0!important}
 /* Volver, dentro del encabezado de color */
 .atras{display:flex;align-items:center;gap:4px;color:var(--tinta);min-height:52px;padding:8px 18px 11px 10px;font-weight:700}.atras .ico{stroke-width:3.200;width:28px;height:28px}
+/* Botones a todo lo ancho: en bloque, para que en PC se centren con lo demás */
+.ancho:not(.fila){display:block}
+.pan .barra,.stat .barra,.pan>.barra{border:2px solid var(--tinta);background:#fff;height:15px;border-radius:8px}.pan .barra i,.stat .barra i{border-radius:0}
